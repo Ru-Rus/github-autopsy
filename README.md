@@ -1,6 +1,27 @@
 # GitHub Autopsy
 
+[![CI](https://github.com/Ru-Rus/github-autopsy/actions/workflows/ci.yml/badge.svg)](https://github.com/Ru-Rus/github-autopsy/actions/workflows/ci.yml)
+[![TypeScript](https://img.shields.io/badge/TypeScript-Full--Stack-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
+[![Playwright](https://img.shields.io/badge/QA-Playwright-2EAD33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](./LICENSE)
+[![Case Study](https://img.shields.io/badge/Portfolio-Case%20Study-4F46E5?style=flat-square&logo=googlechrome&logoColor=white)](https://portfolio-2026-pi-green.vercel.app/projects/github-autopsy)
+
 A repository forensics application that turns observable GitHub signals into a transparent engineering health report. Scores are heuristics, not judgments of code quality.
+
+## Architecture Overview
+
+```mermaid
+flowchart LR
+  User["Browser UI"] -->|Analyze Public Repo| Server["Node.js / TypeScript Server"]
+  Server -->|Bounded Tree, Commits & Issues| GH["GitHub REST API"]
+  Server --> AST["JS/TS AST Parser\n& Dependency Mapper"]
+  AST --> Score["Deterministic Scoring Engine\n(scoring.ts)"]
+  Score --> PG[("PostgreSQL\n(Immutable Snapshots + Rate Limits)")]
+  Score -->|Optional Evidence-Only Summary| AI["Gemini / OpenAI\n(Cached by Commit SHA)"]
+  Score --> User
+```
 
 ## Run locally
 
