@@ -104,6 +104,7 @@ flowchart LR
 ## Verification
 
 ```sh
+npm run typecheck
 npm run test:qa
 npm run test:production
 npm run test:coverage
@@ -112,9 +113,9 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The 38 unit/integration tests cover validation, provider errors, disabled Issues, ingestion through the actual analyzer, scoring, cancellation, bounded downloads, syntax/import parsing, evolution, caching, persistence, monitoring authorization and AI contracts. Nine additional tests start real isolated PostgreSQL to exercise two application instances, spoofed headers, shared provider budgets, concurrency, killed writers, recovery and logical restores. Coverage includes both suites and measures executed transpiled server/analysis modules, excluding React rendering and unexecuted files.
+The 43 unit/integration tests cover validation, distinct secret checks, provider errors, disabled Issues, ingestion through the actual analyzer, scoring, cancellation, in-flight request deduplication, bounded downloads, syntax/import parsing, evolution, caching, persistence, badge endpoint hardening, snapshot maintenance redaction, monitoring authorization and AI contracts (including header-only Gemini authentication). Nine additional tests start real isolated PostgreSQL to exercise two application instances, spoofed headers, shared provider budgets, concurrency, killed writers, recovery and logical restores. Coverage includes both suites and measures executed transpiled server/analysis modules, excluding React rendering and unexecuted files.
 
-The 12 Playwright cases run on desktop and mobile Chromium against the production standalone server. They cover rendering, empty/error states, tabs, share URLs, clipboard, downloads, saved comparisons and real API validation. The actual production API also runs ingestion, syntax analysis and report rendering against isolated GitHub fixtures. CI needs no credentials or API quota. GitHub Actions runs checks on pushes and pull requests and uploads failure traces.
+The 16 Playwright cases run on desktop and mobile Chromium against the production standalone server. They cover rendering (including AI Engineering Review panels), empty/error states, tabs, share URLs, clipboard, JSON and Markdown downloads, saved comparisons and real API validation. The actual production API also runs ingestion, syntax analysis and report rendering against isolated GitHub fixtures. CI needs no credentials or API quota. GitHub Actions runs checks on pushes and pull requests and uploads failure traces.
 
 ## Screenshots
 

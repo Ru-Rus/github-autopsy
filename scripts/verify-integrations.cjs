@@ -6,6 +6,7 @@ async function run() {
   const result = {
     timestamp: new Date().toISOString(),
     github: "UNVERIFIED",
+    gemini: "UNVERIFIED",
     openai: "UNVERIFIED",
   };
   try {
@@ -22,29 +23,65 @@ async function run() {
     result.github = "FAIL";
     result.githubErrorCode = error.code ?? "NETWORK_OR_PROVIDER_ERROR";
   }
-  if (process.env.OPENAI_API_KEY && process.env.OPENAI_MODEL) {
+  const sampleReport = {
+    scores: { overall: 50 },
+    findings: [
+      {
+        id: "missing-ci",
+        title: "Missing CI",
+        severity: "warning",
+        category: "ci",
+        evidence: "No workflow found",
+        explanation: "CI workflow was not detected.",
+        recommendation: "Add CI",
+        confidence: "medium",
+      },
+    ],
+    caveats: [],
+  };
+  const geminiKey =
+    process.env.GEMINI_API_KEY ||
+    process.env.gemini_api_key ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.google_api_key;
+  if (geminiKey) {
     try {
       const { generateReview } = context().load("ai-review.ts");
       const review = await generateReview(
-        {
-          scores: { overall: 50 },
-          findings: [
-            {
-              id: "missing-ci",
-              title: "Missing CI",
-              severity: "warning",
-              category: "ci",
-              evidence: ["No workflow found"],
-              recommendation: "Add CI",
-            },
-          ],
-          caveats: [],
-        },
+        sampleReport,
+        AbortSignal.timeout(25000),
+      );
+      result.gemini = review ? "PASS" : "FAIL";
+    } catch {
+      result.gemini = "FAIL";
+    }
+  } else {
+    result.geminiReason = "GEMINI_API_KEY is absent; no Gemini call attempted.";
+  }
+  if (process.env.OPENAI_API_KEY && process.env.OPENAI_MODEL) {
+    const saved = {
+      GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+      gemini_api_key: process.env.gemini_api_key,
+      GOOGLE_API_KEY: process.env.GOOGLE_API_KEY,
+      google_api_key: process.env.google_api_key,
+    };
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.gemini_api_key;
+    delete process.env.GOOGLE_API_KEY;
+    delete process.env.google_api_key;
+    try {
+      const { generateReview } = context().load("ai-review.ts");
+      const review = await generateReview(
+        sampleReport,
         AbortSignal.timeout(15000),
       );
       result.openai = review ? "PASS" : "FAIL";
     } catch {
       result.openai = "FAIL";
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v !== undefined) process.env[k] = v;
+      }
     }
   } else
     result.openaiReason =
@@ -55,7 +92,11 @@ async function run() {
     JSON.stringify(result, null, 2),
   );
   console.log(JSON.stringify(result));
-  if (result.github !== "PASS" || result.openai === "FAIL")
+  if (
+    result.github !== "PASS" ||
+    result.gemini === "FAIL" ||
+    result.openai === "FAIL"
+  )
     process.exitCode = 1;
 }
 run().catch(() => {

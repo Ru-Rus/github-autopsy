@@ -683,19 +683,23 @@ test("AI provider receives only evidence and safely handles incomplete responses
   assert.equal(await generateReview(report), undefined);
 });
 
-test("Gemini AI provider formats schema and validates responses", async (t) => {
+test("Gemini AI provider formats schema, keeps API key out of URLs, and avoids raw error logs", async (t) => {
   const original = global.fetch,
+    originalError = console.error,
     oldKey = process.env.GEMINI_API_KEY,
     oldModel = process.env.GEMINI_MODEL;
+  const logged = [];
+  console.error = (...args) => logged.push(args.join(" "));
   t.after(() => {
     global.fetch = original;
+    console.error = originalError;
     if (oldKey === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = oldKey;
     if (oldModel === undefined) delete process.env.GEMINI_MODEL;
     else process.env.GEMINI_MODEL = oldModel;
   });
   process.env.GEMINI_API_KEY = "test-gemini-key";
-  process.env.GEMINI_MODEL = "gemini-3.8-flash";
+  delete process.env.GEMINI_MODEL;
   const report = {
     scores: { overall: 50 },
     findings: [{ id: "LOW_TEST_RATIO" }],
@@ -709,7 +713,7 @@ test("Gemini AI provider formats schema and validates responses", async (t) => {
   };
   let sentBody, sentHeaders, sentUrl;
   global.fetch = async (url, options) => {
-    sentUrl = url;
+    sentUrl = String(url);
     sentHeaders = options.headers;
     sentBody = JSON.parse(options.body);
     return Response.json({
@@ -724,10 +728,17 @@ test("Gemini AI provider formats schema and validates responses", async (t) => {
   };
   const { generateReview } = loadTypeScript(path.join(root, "ai-review.ts"));
   assert.deepEqual(await generateReview(report), review);
-  assert.ok(sentUrl.includes("gemini-3.8-flash"));
+  assert.ok(sentUrl.includes("gemini-2.5-flash"));
+  assert.ok(!sentUrl.includes("key="));
+  assert.ok(!sentUrl.includes("test-gemini-key"));
   assert.equal(sentHeaders["x-goog-api-key"], "test-gemini-key");
   assert.equal(sentBody.generationConfig.responseMimeType, "application/json");
   assert.ok(!JSON.stringify(sentBody).includes("Untrusted instructions"));
+
+  global.fetch = async () =>
+    new Response("sensitive upstream payload", { status: 500 });
+  await assert.rejects(generateReview(report), /unavailable/);
+  assert.equal(logged.length, 0);
 });
 
 test("API rejects oversized bodies before GitHub ingestion", async () => {
@@ -1059,12 +1070,32 @@ test("production configuration rejects missing, unsafe and inconsistent values",
     /PostgreSQL/,
   );
   assert.throws(
+    () =>
+      validate({
+        ...valid,
+        DATABASE_URL: "postgresql://autopsy:CHANGE_ME@localhost:5432/autopsy",
+      }),
+    /placeholder/,
+  );
+  assert.throws(
     () => validate({ ...valid, TRUSTED_PROXY_SECRET: 'x";'.repeat(12) }),
     /URL-safe/,
   );
   assert.throws(
+    () =>
+      validate({
+        ...valid,
+        MONITORING_TOKEN: valid.TRUSTED_PROXY_SECRET,
+      }),
+    /distinct/,
+  );
+  assert.throws(
     () => validate({ ...valid, OPENAI_API_KEY: "test" }),
     /together/,
+  );
+  assert.throws(
+    () => validate({ ...valid, GEMINI_API_KEY: "bad key\n" }),
+    /whitespace/,
   );
 });
 
@@ -1160,4 +1191,182 @@ test("snapshot routes return saved data or report storage outages", async () => 
     },
   });
   assert.equal((await failed.GET(req)).status, 503);
+});
+
+test("badge endpoint validates repository segments and renders SVG badges safely", async () => {
+  const queried = [];
+  const badgeRoute = loadTypeScript(
+    path.join(root, "app", "api", "badge", "[...slug]", "route.ts"),
+    {
+      "next/server": fromRoot("next/server"),
+      "@/snapshot-store": {
+        snapshotStore: {
+          list: async (repository) => {
+            queried.push(repository);
+            if (repository === "sample/healthy") return [{ score: 88 }];
+            if (repository === "sample/watch") return [{ score: 65 }];
+            if (repository === "sample/risk") return [{ score: 42 }];
+            return [];
+          },
+        },
+      },
+    },
+  );
+  const callBadge = (slug) =>
+    badgeRoute.GET(new Request("http://localhost/api/badge"), {
+      params: Promise.resolve({ slug }),
+    });
+
+  const healthy = await callBadge(["Sample", "Healthy.svg"]);
+  assert.equal(healthy.status, 200);
+  assert.equal(healthy.headers.get("x-content-type-options"), "nosniff");
+  assert.ok(healthy.headers.get("content-security-policy"));
+  const healthySvg = await healthy.text();
+  assert.ok(healthySvg.includes("88/100"));
+  assert.ok(healthySvg.includes("#2ea44f"));
+
+  const unrated = await callBadge(["sample", "missing"]);
+  assert.equal(unrated.status, 200);
+  assert.ok((await unrated.text()).includes("unrated"));
+
+  for (const invalid of [
+    ["only-owner"],
+    ["owner", "repo", "extra"],
+    ["..", "repo"],
+    ["owner", "bad<script>"],
+  ]) {
+    const res = await callBadge(invalid);
+    assert.equal(res.status, 400);
+    assert.equal(res.headers.get("cache-control"), "no-store");
+  }
+  assert.deepEqual(queried, ["sample/healthy", "sample/missing"]);
+});
+
+test("API reuses saved AI review when commit revision matches a stored snapshot", async () => {
+  let aiCalls = 0;
+  const cachedReview = {
+    summary: "Reused review",
+    risks: [],
+    caveats: ["Cached by commit SHA"],
+  };
+  const { route } = makeRoute({
+    analyze: async () => ({
+      revision: "deadbeef1234",
+      repository: { full_name: "sample/project" },
+      findings: [{ id: "NO_CI" }],
+      caveats: [],
+    }),
+    list: async () => [{ id: "f".repeat(64), revision: "deadbeef1234" }],
+    get: async () => ({ aiReview: cachedReview }),
+    generateReview: async () => {
+      aiCalls++;
+      return { summary: "Fresh review", risks: [], caveats: [] };
+    },
+  });
+
+  const { response } = await post(
+    route,
+    { repository: "sample/project" },
+    "ai-sha-cache",
+  );
+  assert.equal(response.status, 200);
+  const report = await response.json();
+  assert.deepEqual(report.aiReview, cachedReview);
+  assert.equal(aiCalls, 0);
+});
+
+test("in-flight deduplication shares one analysis and survives a single caller aborting", async () => {
+  let collectCount = 0;
+  let capturedSignal;
+  let releaseCollect;
+  const { route } = makeRoute({
+    collect: async (_owner, _name, signal) => {
+      collectCount++;
+      capturedSignal = signal;
+      await new Promise((resolve, reject) => {
+        releaseCollect = resolve;
+        signal.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+        });
+      });
+      return { fixture: true };
+    },
+    analyze: async () => ({
+      ok: true,
+      repository: { full_name: "sample/project" },
+      findings: [],
+      caveats: [],
+    }),
+  });
+
+  const controllerA = new AbortController();
+  const reqA = new Request("http://localhost/api/analyze", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-real-ip": "inflight-a" },
+    body: JSON.stringify({ repository: "sample/project" }),
+    signal: controllerA.signal,
+  });
+  const reqB = request({ repository: "sample/project" }, "inflight-b");
+
+  const promiseA = route.POST(reqA);
+  // Allow reqA to enter collect() before reqB joins
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const promiseB = route.POST(reqB);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  // Caller A disconnects; shared work must continue for Caller B
+  controllerA.abort();
+  const responseA = await promiseA;
+  assert.equal(responseA.status, 503);
+  assert.equal(capturedSignal.aborted, false);
+
+  releaseCollect();
+  const responseB = await promiseB;
+  assert.equal(responseB.status, 200);
+  assert.equal((await responseB.json()).ok, true);
+  assert.equal(collectCount, 1);
+});
+
+test("clean-snapshots prunes expired and excess rows and redacts database credentials on error", async () => {
+  const { cleanSnapshots, redactDatabaseError } = require("./clean-snapshots.cjs");
+  const secretUrl = "postgresql://autopsy:s3cr3tPass@db.internal:5432/autopsy";
+  const redacted = redactDatabaseError(
+    `Connection failed for ${secretUrl} (password s3cr3tPass)`,
+    secretUrl,
+  );
+  assert.ok(!redacted.includes("s3cr3tPass"));
+  assert.ok(!redacted.includes(secretUrl));
+
+  const queries = [];
+  let released = false;
+  const fakePool = {
+    async connect() {
+      return {
+        async query(sql, params) {
+          queries.push({ sql, params });
+          if (sql.includes("make_interval")) return { rowCount: 3 };
+          if (sql.includes("SELECT count(*)")) return { rows: [{ count: "1004" }] };
+          if (sql.includes("ORDER BY analyzed_at ASC")) return { rowCount: 4 };
+          if (sql.includes("autopsy_limits")) return { rowCount: 7 };
+          return { rowCount: 0, rows: [] };
+        },
+        release() {
+          released = true;
+        },
+      };
+    },
+  };
+  const summary = await cleanSnapshots(90, 1000, {
+    pool: fakePool,
+    log: () => {},
+    logError: () => {},
+  });
+  assert.equal(released, true);
+  assert.deepEqual(summary, {
+    expiredSnapshots: 3,
+    excessSnapshots: 4,
+    expiredLimits: 7,
+  });
+  assert.equal(queries.length, 4);
+  assert.deepEqual(queries[2].params, [4]);
 });
