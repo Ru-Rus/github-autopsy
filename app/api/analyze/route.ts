@@ -44,7 +44,53 @@ function parse(value: unknown) {
   return parts;
 }
 export const maxDuration = 60;
-const inFlight = new Map<string, Promise<Report>>();
+interface InFlightAnalysis {
+  promise: Promise<Report>;
+  controller: AbortController;
+  waiters: number;
+}
+const inFlight = new Map<string, InFlightAnalysis>();
+
+function awaitInFlight(
+  entry: InFlightAnalysis,
+  callerSignal: AbortSignal,
+): Promise<Report> {
+  if (callerSignal.aborted) {
+    return Promise.reject(
+      callerSignal.reason ?? new DOMException("Aborted", "AbortError"),
+    );
+  }
+  entry.waiters++;
+  return new Promise<Report>((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      entry.waiters--;
+      if (entry.waiters <= 0) {
+        entry.controller.abort(callerSignal.reason);
+      }
+      reject(callerSignal.reason ?? new DOMException("Aborted", "AbortError"));
+    };
+    callerSignal.addEventListener("abort", onAbort, { once: true });
+    entry.promise.then(
+      (report) => {
+        if (settled) return;
+        settled = true;
+        callerSignal.removeEventListener("abort", onAbort);
+        entry.waiters--;
+        resolve(report);
+      },
+      (error) => {
+        if (settled) return;
+        settled = true;
+        callerSignal.removeEventListener("abort", onAbort);
+        entry.waiters--;
+        reject(error);
+      },
+    );
+  });
+}
 
 function throttled(retry: number) {
   event("request_throttled", { retrySeconds: retry });
@@ -70,17 +116,22 @@ export async function POST(req: Request) {
       return NextResponse.json(cached);
     }
 
-    if (inFlight.has(key)) {
-      const ongoing = await inFlight.get(key)!;
+    const existing = inFlight.get(key);
+    if (existing) {
+      const ongoing = await awaitInFlight(existing, req.signal);
       return NextResponse.json(ongoing);
     }
 
     const quota = await limiter.analysis();
     if (quota) return throttled(quota);
 
+    const taskController = new AbortController();
     const runAnalysis = async (): Promise<Report> => {
       event("analysis_started", { requestId, repository: repositoryTag(key) });
-      const signal = AbortSignal.any([req.signal, AbortSignal.timeout(55_000)]);
+      const signal = AbortSignal.any([
+        taskController.signal,
+        AbortSignal.timeout(55_000),
+      ]);
       const data = await collect(owner, name, signal);
       const report = await analyze(data, owner, name, signal);
 
@@ -114,7 +165,6 @@ export async function POST(req: Request) {
           report.aiReview = await generateReview(report, signal);
         } catch (error) {
           if (signal.aborted) throw error;
-          console.error("[AI Review Error]", error);
           report.caveats.push(
             "AI review is unavailable; deterministic scores and findings remain available.",
           );
@@ -146,14 +196,18 @@ export async function POST(req: Request) {
       return report;
     };
 
-    const promise = runAnalysis();
-    inFlight.set(key, promise);
-    try {
-      const result = await promise;
-      return NextResponse.json(result);
-    } finally {
-      inFlight.delete(key);
-    }
+    const entry: InFlightAnalysis = {
+      promise: runAnalysis().finally(() => {
+        if (inFlight.get(key) === entry) inFlight.delete(key);
+      }),
+      controller: taskController,
+      waiters: 0,
+    };
+    inFlight.set(key, entry);
+    // Prevent unhandled rejection if all callers detach before promise settles
+    entry.promise.catch(() => undefined);
+    const result = await awaitInFlight(entry, req.signal);
+    return NextResponse.json(result);
   } catch (e) {
     const known = (e as { status?: number })?.status,
       timeout = e instanceof Error && e.name === "TimeoutError",
