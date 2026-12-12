@@ -104,8 +104,8 @@ export async function generateReview(
     const geminiModel =
       process.env.GEMINI_MODEL ||
       process.env.gemini_model ||
-      "gemini-3.8-flash";
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+      "gemini-2.5-flash";
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent`;
 
     const geminiSchema = {
       type: "OBJECT",
@@ -159,8 +159,6 @@ export async function generateReview(
     });
 
     if (!response.ok) {
-      const errText = await response.text().catch(() => "");
-      console.error(`[Gemini Error ${response.status}]`, errText);
       throw new Error(`AI review provider is unavailable: ${response.status}`);
     }
 

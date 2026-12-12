@@ -85,6 +85,20 @@ test("renders a report, switches views, shares and exports without runtime error
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const report = await analyze(data, "sample", "project");
+  const primaryFindingId = report.findings[0]?.id ?? "NO_CI";
+  report.aiReview = {
+    summary: "Fixture summary highlighting workflow signals.",
+    risks: [
+      {
+        findingId: primaryFindingId,
+        why: "Automated checks are missing.",
+        action: "Add a CI workflow.",
+        impact: "Catches regressions earlier.",
+        confidence: "high",
+      },
+    ],
+    caveats: ["Sampled evidence only."],
+  };
   await page.route("**/api/analyze", (route) =>
     route.fulfill({ json: report }),
   );
@@ -98,7 +112,20 @@ test("renders a report, switches views, shares and exports without runtime error
     page.getByRole("heading", { name: "sample/project" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "No GitHub Actions workflow detected" }),
+    page.getByRole("heading", { name: "AI Forensic Analysis" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Fixture summary highlighting workflow signals."),
+  ).toBeVisible();
+  await expect(
+    page.locator(".ai-risk-card").getByRole("heading", {
+      name: "No GitHub Actions workflow detected",
+    }),
+  ).toBeVisible();
+  await expect(
+    page.locator(".finding").getByRole("heading", {
+      name: "No GitHub Actions workflow detected",
+    }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Evidence by category" }),
@@ -121,6 +148,11 @@ test("renders a report, switches views, shares and exports without runtime error
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
     "repo=sample%2Fproject",
   );
+  const mdDownloadEvent = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export Markdown" }).click();
+  const mdDownload = await mdDownloadEvent;
+  expect(mdDownload.suggestedFilename()).toBe("sample-project-autopsy.md");
+  expect(await mdDownload.failure()).toBeNull();
   const downloadEvent = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export JSON" }).click();
   const download = await downloadEvent;
