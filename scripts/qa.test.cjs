@@ -728,7 +728,7 @@ test("Gemini AI provider formats schema, keeps API key out of URLs, and avoids r
   };
   const { generateReview } = loadTypeScript(path.join(root, "ai-review.ts"));
   assert.deepEqual(await generateReview(report), review);
-  assert.ok(sentUrl.includes("gemini-2.5-flash"));
+  assert.ok(sentUrl.includes("gemini-3.5-flash-lite"));
   assert.ok(!sentUrl.includes("key="));
   assert.ok(!sentUrl.includes("test-gemini-key"));
   assert.equal(sentHeaders["x-goog-api-key"], "test-gemini-key");
