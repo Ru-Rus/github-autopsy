@@ -151,7 +151,7 @@ export default function ReportView({
               {r.aiReview && (
                 <section className="panel ai-panel">
                   <div className="ai-badge">
-                    <span>✦ GEMINI AI ENGINEERING REVIEW</span>
+                    <span>✦ AI ENGINEERING REVIEW</span>
                   </div>
                   <h2>AI Forensic Analysis</h2>
                   <p className="ai-summary">{r.aiReview.summary}</p>

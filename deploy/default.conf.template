@@ -12,6 +12,6 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Autopsy-Client-IP $remote_addr;
         proxy_set_header X-Autopsy-Proxy-Secret "${TRUSTED_PROXY_SECRET}";
-        proxy_read_timeout 65s;
+        proxy_read_timeout 105s;
     }
 }

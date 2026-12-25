@@ -1,6 +1,27 @@
 # GitHub Autopsy
 
+[![CI](https://github.com/Ru-Rus/github-autopsy/actions/workflows/ci.yml/badge.svg)](https://github.com/Ru-Rus/github-autopsy/actions/workflows/ci.yml)
+[![TypeScript](https://img.shields.io/badge/TypeScript-Full--Stack-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
+[![Playwright](https://img.shields.io/badge/QA-Playwright-2EAD33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](./LICENSE)
+[![Case Study](https://img.shields.io/badge/Portfolio-Case%20Study-4F46E5?style=flat-square&logo=googlechrome&logoColor=white)](https://portfolio-2026-pi-green.vercel.app/projects/github-autopsy)
+
 A repository forensics application that turns observable GitHub signals into a transparent engineering health report. Scores are heuristics, not judgments of code quality.
+
+## Architecture Overview
+
+```mermaid
+flowchart LR
+  User["Browser UI"] -->|Analyze Public Repo| Server["Node.js / TypeScript Server"]
+  Server -->|Bounded Tree, Commits & Issues| GH["GitHub REST API"]
+  Server --> AST["JS/TS AST Parser\n& Dependency Mapper"]
+  AST --> Score["Deterministic Scoring Engine\n(scoring.ts)"]
+  Score --> PG[("PostgreSQL\n(Immutable Snapshots + Rate Limits)")]
+  Score -->|Optional Evidence-Only Summary| AI["Gemini / OpenAI\n(Cached by Commit SHA)"]
+  Score --> User
+```
 
 ## Run locally
 
@@ -83,6 +104,7 @@ flowchart LR
 ## Verification
 
 ```sh
+npm run typecheck
 npm run test:qa
 npm run test:production
 npm run test:coverage
@@ -91,9 +113,9 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The 38 unit/integration tests cover validation, provider errors, disabled Issues, ingestion through the actual analyzer, scoring, cancellation, bounded downloads, syntax/import parsing, evolution, caching, persistence, monitoring authorization and AI contracts. Nine additional tests start real isolated PostgreSQL to exercise two application instances, spoofed headers, shared provider budgets, concurrency, killed writers, recovery and logical restores. Coverage includes both suites and measures executed transpiled server/analysis modules, excluding React rendering and unexecuted files.
+The 43 unit/integration tests cover validation, distinct secret checks, provider errors, disabled Issues, ingestion through the actual analyzer, scoring, cancellation, in-flight request deduplication, bounded downloads, syntax/import parsing, evolution, caching, persistence, badge endpoint hardening, snapshot maintenance redaction, monitoring authorization and AI contracts (including header-only Gemini authentication). Nine additional tests start real isolated PostgreSQL to exercise two application instances, spoofed headers, shared provider budgets, concurrency, killed writers, recovery and logical restores. Coverage includes both suites and measures executed transpiled server/analysis modules, excluding React rendering and unexecuted files.
 
-The 12 Playwright cases run on desktop and mobile Chromium against the production standalone server. They cover rendering, empty/error states, tabs, share URLs, clipboard, downloads, saved comparisons and real API validation. The actual production API also runs ingestion, syntax analysis and report rendering against isolated GitHub fixtures. CI needs no credentials or API quota. GitHub Actions runs checks on pushes and pull requests and uploads failure traces.
+The 16 Playwright cases run on desktop and mobile Chromium against the production standalone server. They cover rendering (including AI Engineering Review panels), empty/error states, tabs, share URLs, clipboard, JSON and Markdown downloads, saved comparisons and real API validation. The actual production API also runs ingestion, syntax analysis and report rendering against isolated GitHub fixtures. CI needs no credentials or API quota. GitHub Actions runs checks on pushes and pull requests and uploads failure traces.
 
 ## Screenshots
 

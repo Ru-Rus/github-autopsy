@@ -9,17 +9,20 @@ echo "  Deploying GitHub Autopsy Update         "
 echo "=========================================="
 
 echo "1. Pulling latest code from GitHub..."
-git pull
+git pull --ff-only
 
-echo "2. Rebuilding and updating Docker containers..."
-docker compose up --build -d
+echo "2. Validating Docker Compose configuration..."
+docker compose config --quiet
 
-echo "3. Cleaning up old build images..."
+echo "3. Rebuilding and waiting for healthy containers..."
+docker compose up --build -d --wait --wait-timeout 180
+
+echo "4. Cleaning up old build images..."
 docker image prune -f
 
-echo "4. Checking container status..."
+echo "5. Checking container status..."
 docker compose ps
 
 echo "=========================================="
-echo "  Deployment completed successfully! 🚀   "
+echo "  Deployment completed successfully!      "
 echo "=========================================="

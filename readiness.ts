@@ -1,11 +1,15 @@
 import { database } from "./database";
 export async function readiness() {
+  const proxySecret = process.env.TRUSTED_PROXY_SECRET;
+  const monitoringToken = process.env.MONITORING_TOKEN;
+  const distinctSecrets =
+    !!proxySecret && !!monitoringToken && proxySecret !== monitoringToken;
   const checks = {
     database: false,
     schema: false,
     durability: false,
-    proxy: (process.env.TRUSTED_PROXY_SECRET?.length ?? 0) >= 32,
-    monitoring: (process.env.MONITORING_TOKEN?.length ?? 0) >= 32,
+    proxy: (proxySecret?.length ?? 0) >= 32 && distinctSecrets,
+    monitoring: (monitoringToken?.length ?? 0) >= 32 && distinctSecrets,
     ai: !!process.env.OPENAI_API_KEY === !!process.env.OPENAI_MODEL,
   };
   try {

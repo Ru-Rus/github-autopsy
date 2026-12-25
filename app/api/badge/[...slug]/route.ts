@@ -36,16 +36,28 @@ function generateBadge(score: number | null): string {
 </svg>`;
 }
 
+const validSegment = /^[A-Za-z0-9._-]{1,100}$/;
+
+function isValidSegment(value: string): boolean {
+  return validSegment.test(value) && value !== "." && value !== "..";
+}
+
+const securityHeaders = {
+  "Content-Type": "image/svg+xml; charset=utf-8",
+  "X-Content-Type-Options": "nosniff",
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+};
+
 export async function GET(
   _req: Request,
   props: { params: Promise<{ slug: string[] }> },
 ) {
   const { slug } = await props.params;
-  if (!slug || slug.length < 2) {
+  if (!slug || slug.length !== 2) {
     return new NextResponse(generateBadge(null), {
       status: 400,
       headers: {
-        "Content-Type": "image/svg+xml; charset=utf-8",
+        ...securityHeaders,
         "Cache-Control": "no-store",
       },
     });
@@ -53,6 +65,15 @@ export async function GET(
 
   const owner = slug[0];
   const name = slug[1].replace(/\.svg$/i, "");
+  if (!isValidSegment(owner) || !isValidSegment(name)) {
+    return new NextResponse(generateBadge(null), {
+      status: 400,
+      headers: {
+        ...securityHeaders,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
   const repository = `${owner}/${name}`.toLowerCase();
 
   let score: number | null = null;
@@ -68,7 +89,7 @@ export async function GET(
   return new NextResponse(generateBadge(score), {
     status: 200,
     headers: {
-      "Content-Type": "image/svg+xml; charset=utf-8",
+      ...securityHeaders,
       "Cache-Control": "public, max-age=300, s-maxage=900, stale-while-revalidate=86400",
     },
   });
