@@ -104,7 +104,7 @@ export async function generateReview(
     const geminiModel =
       process.env.GEMINI_MODEL ||
       process.env.gemini_model ||
-      "gemini-2.5-flash";
+      "gemini-3.5-flash-lite";
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent`;
 
     const geminiSchema = {
