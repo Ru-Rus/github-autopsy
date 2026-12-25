@@ -43,7 +43,7 @@ function parse(value: unknown) {
     );
   return parts;
 }
-export const maxDuration = 60;
+export const maxDuration = 100;
 interface InFlightAnalysis {
   promise: Promise<Report>;
   controller: AbortController;
@@ -130,7 +130,7 @@ export async function POST(req: Request) {
       event("analysis_started", { requestId, repository: repositoryTag(key) });
       const signal = AbortSignal.any([
         taskController.signal,
-        AbortSignal.timeout(55_000),
+        AbortSignal.timeout(95_000),
       ]);
       const data = await collect(owner, name, signal);
       const report = await analyze(data, owner, name, signal);
