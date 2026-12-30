@@ -6,7 +6,8 @@
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
 [![Playwright](https://img.shields.io/badge/QA-Playwright-2EAD33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](./LICENSE)
-[![Case Study](https://img.shields.io/badge/Portfolio-Case%20Study-4F46E5?style=flat-square&logo=googlechrome&logoColor=white)](https://portfolio-2026-pi-green.vercel.app/projects/github-autopsy)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-autopsy.emdev.cc-0EA5E9?style=flat-square&logo=cloudflare&logoColor=white)](https://autopsy.emdev.cc)
+[![Case Study](https://img.shields.io/badge/Portfolio-Case%20Study-4F46E5?style=flat-square&logo=googlechrome&logoColor=white)](https://emdev.cc/projects/github-autopsy)
 
 A repository forensics application that turns observable GitHub signals into a transparent engineering health report. Scores are heuristics, not judgments of code quality.
 
@@ -57,21 +58,23 @@ Reports are cached for one minute in a bounded per-process cache of 50 entries. 
 
 Production requires `DATABASE_URL` for shared rate limits and immutable snapshots. Run `npm run db:migrate` before startup. PostgreSQL transactions serialize saves across instances, enforce 1,000 reports capped at 1 MB each and publish report/history together. Reads verify content hashes; indexed history retrieves at most 50 summaries. Storage failures leave analysis available with a caveat. `REPORT_STORAGE_DIR` is only a development adapter. See [operations](deploy/OPERATIONS.md) for backups, restoration and retention.
 
-Set `GEMINI_API_KEY` (and optionally `GEMINI_MODEL=gemini-2.5-flash`) to enable AI explanations using Google AI Studio's free tier. Alternatively, set both `OPENAI_API_KEY` and `OPENAI_MODEL` to use OpenAI. Only scores, findings and caveats are submitted. Outputs must reference existing finding IDs. Provider failures, refusals or incomplete outputs leave the deterministic report available. AI reviews are automatically cached by repository commit SHA to eliminate redundant API calls. AI text can still be mistaken and does not replace measured evidence.
+Set `GEMINI_API_KEY` (and optionally `GEMINI_MODEL=gemini-3.5-flash-lite`) to enable AI explanations using Google AI Studio's free tier. Alternatively, set both `OPENAI_API_KEY` and `OPENAI_MODEL` to use OpenAI. Only scores, findings and caveats are submitted. Outputs must reference existing finding IDs. Provider failures, refusals or incomplete outputs leave the deterministic report available. AI reviews are automatically cached by repository commit SHA to eliminate redundant API calls. AI text can still be mistaken and does not replace measured evidence.
 
 ## Embeddable README Badges
 
 Display live repository health scores on your project's `README.md` using the badge endpoint:
 
 ```markdown
-[![Autopsy Health](http://your-domain/api/badge/owner/repo)](http://your-domain/?repo=owner/repo)
+[![Autopsy Health](https://autopsy.emdev.cc/api/badge/owner/repo)](https://autopsy.emdev.cc/?repo=owner/repo)
 ```
 
 The badge automatically renders as an SVG with color-coded health tiers (Green $\ge 80$, Yellow $\ge 60$, Red $< 60$).
 
-## Automated Deployment
+## Automated Deployment (CI/CD)
 
-To pull updates and rebuild containers on your server:
+Merges to `main` are verified by GitHub Actions (`verify` + `containers`). When all checks pass, the `publish` job builds and pushes `ghcr.io/ru-rus/github-autopsy:latest` to GitHub Container Registry, and **Watchtower** on the home server automatically pulls and restarts the container.
+
+To manually pull updates and rebuild containers on your server:
 
 ```sh
 ./github-autopsy_deployment.sh
@@ -127,6 +130,6 @@ Browser-test examples using fixture data, not live repository measurements:
 
 ## Deployment
 
-A non-root, multi-stage Dockerfile packages the standalone server and readiness healthcheck. Compose provisions PostgreSQL, the private app and an Nginx proxy. Copy .env.example to .env, set its secrets, then run `docker compose config --quiet` and `docker compose up --build --wait`. Add HTTPS at the hosting ingress. Do not publish application/database ports. Requests have a 55-second upstream budget, source streams are capped at 150 KB and JSON bodies at 8 KB. Read [operations](deploy/OPERATIONS.md) before deployment; CI contains a container build/start/proxy quota check and uploads deployment logs.
+**Live Demo:** [https://autopsy.emdev.cc](https://autopsy.emdev.cc) (self-hosted via Docker Compose, Nginx Proxy Manager, and Cloudflare Tunnel).
 
-The production Next.js build and standalone browser flow are verified. Docker is unavailable here, so the image has not been run. Live AI execution requires credentials and a model. A hosted deployment and public demo are not claimed.
+A non-root, multi-stage Dockerfile packages the standalone server and readiness healthcheck. Compose provisions PostgreSQL, the private app and an Nginx proxy. Copy `.env.example` to `.env`, set its secrets, then run `docker compose config --quiet` and `docker compose up --build --wait`. Add HTTPS at the hosting ingress (e.g. Cloudflare Tunnel). Do not publish application/database ports directly. Requests have a 95-second upstream budget, source streams are capped at 150 KB and JSON bodies at 8 KB. Read [operations](deploy/OPERATIONS.md) before deployment; CI builds and verifies the full container stack on every PR and push.
