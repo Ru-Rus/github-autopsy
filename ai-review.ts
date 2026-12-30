@@ -113,6 +113,7 @@ export async function generateReview(
         summary: { type: "STRING" },
         risks: {
           type: "ARRAY",
+          maxItems: 3,
           items: {
             type: "OBJECT",
             properties: {
@@ -127,6 +128,7 @@ export async function generateReview(
         },
         caveats: {
           type: "ARRAY",
+          maxItems: 10,
           items: { type: "STRING" },
         },
       },
